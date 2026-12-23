@@ -2438,7 +2438,7 @@ Packet 3: trusted_packet_sequence_id=1, timestamp=100000
        timestamp_delta_us=0
      }
 
-Packet 4: trusted_packet_sequence_id=1, timestamp=102000
+Packet 4: trusted_packet_sequence_id=1, timestamp=2100000
   └─ track_event {
        type=TYPE_SLICE_END
        timestamp_delta_us=2000             # delta from last baseline
@@ -2468,7 +2468,7 @@ Packet 4: trusted_packet_sequence_id=1, timestamp=102000
 
 **Parsing (timestamp order):**
 
-When Packet 3 is parsed (timestamp 100000 < 102000):
+When Packet 3 is parsed (timestamp 100000 < 2100000):
 ```c
 auto* gen = packet3_data->generation();
 auto* event_name = gen->LookupInternedMessage<2, EventName>(1);
@@ -2483,14 +2483,14 @@ int64_t abs_ts = te_state->IncrementAndGetTrackEventTimeNs(0);
   // Returns 100000
 ```
 
-When Packet 4 is parsed (timestamp 102000):
+When Packet 4 is parsed (timestamp 2100000):
 ```c
 auto* gen = packet4_data->generation();  // Same gen, same interned data
 auto* te_state = gen->GetCustomState<TrackEventSequenceState>();
   // Same instance (same IncrementalState)
-int64_t abs_ts = te_state->IncrementAndGetTrackEventTimeNs(2000);
-  // timestamp_ns_ was 100000, now 102000
-  // Returns 102000
+int64_t abs_ts = te_state->IncrementAndGetTrackEventTimeNs(2000 * 1000);  // delta is in microseconds
+  // timestamp_ns_ was 100000, now 2100000
+  // Returns 2100000
 ```
 
 If a new `incremental_state_cleared=true` packet arrived later, a **new IncrementalState** would be created, interning tables emptied, and a fresh `TrackEventSequenceState` instance allocated. Pre-cleared packets pinning the old generation would still be able to resolve their iids via the old tables.
@@ -2710,7 +2710,7 @@ Timestamps are resolved in this order of precedence:
 
 1. **Delta-encoded** (`timestamp_delta_us`): Requires a valid `ThreadDescriptor` packet (checked via `track_event->timestamps_valid()`). The tokenizer retrieves the running timestamp from `TrackEventSequenceState` (see box below), adds the delta, and updates the state for the next event on the sequence.
 
-2. **One-off absolute** (`timestamp_absolute_us`): Doesn't update the running state; the next delta is relative to this absolute value.
+2. **One-off absolute** (`timestamp_absolute_us`): Doesn't update the running state, so the next delta is still relative to the last delta-encoded timestamp.
 
 3. **Packet-level** (`TracePacket.timestamp`): Used if the event has neither delta nor absolute. This is the "modern" path.
 
